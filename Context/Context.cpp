@@ -1,6 +1,13 @@
+#include "Base/Time.h"
+#include "imgui.h"
+#include <array>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/trigonometric.hpp>
+#include <iostream>
+#include <ostream>
+#define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #define VMA_IMPLEMENTATION
 #define TINYOBJLOADER_IMPLEMENTATION
 #include "Base/File.h"
@@ -27,16 +34,8 @@ Context::Context() {}
 void Context::Shutdown() {
   m_device.waitIdle();
 
-  if (m_depth.imgView) {
-    m_device.destroyImageView(m_depth.imgView);
-    m_depth.imgView = VK_NULL_HANDLE;
-  }
-
-  if (m_depth.img != VK_NULL_HANDLE) {
-    vmaDestroyImage(m_allocator, m_depth.img, m_depth.allocation);
-    m_depth.img = VK_NULL_HANDLE;
-    m_depth.allocation = VK_NULL_HANDLE;
-  }
+  if (m_sampler)
+    m_device.destroySampler(m_sampler);
 
   if (vBuffer.buffer != VK_NULL_HANDLE) {
     vmaDestroyBuffer(m_allocator, vBuffer.buffer, vBuffer.allocation);
@@ -50,14 +49,14 @@ void Context::Shutdown() {
     }
   }
 
-  vmaDestroyAllocator(m_allocator);
-
+  m_descMan.Destroy();
   m_uiMan.Destroy();
   m_renderer.Destroy();
   m_cmdMan.Destroy();
   m_pipeline.Destroy();
   m_shader.Destroy();
   m_swapchain.Destroy();
+  vmaDestroyAllocator(m_allocator);
   m_device.destroy();
   m_instance.destroySurfaceKHR(m_surface);
   m_instance.destroy();
@@ -77,6 +76,7 @@ void Context::Update() {
     }
   }
 
+  updateSDBuffers();
   RenderUi();
   m_renderer.Render();
 }
@@ -86,6 +86,10 @@ void Context::RenderUi() {
   ImGui::Begin("Mase");
   static float t = 0.0f;
   ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
+  ImGui::DragFloat3("eye", &eye.x);
+  ImGui::DragFloat3("center", &center.x);
+  ImGui::DragFloat3("up", &up.x);
+  ImGui::DragFloat("radius", &m_radius);
   ImGui::End();
   m_uiMan.End();
 }
@@ -99,16 +103,53 @@ void Context::Init() {
   createDevice();
   getQueues();
   initVma();
-  createSwapchain();
   createCommandManager();
-  createDepthBuffer();
+  createSwapchain();
   createShaders();
   createPipeline();
   createRenderer();
   loadModel();
   createSDBuffers();
+  start = GetTime();
   updateSDBuffers();
   createUiManager();
+  createSampler();
+}
+
+void Context::createSampler() {
+  auto &instance = Context::GetInstance();
+
+  vk::SamplerCreateInfo ci;
+  ci.setMagFilter(vk::Filter::eLinear)
+      .setMinFilter(vk::Filter::eLinear)
+      .setAddressModeU(vk::SamplerAddressMode::eRepeat)
+      .setAddressModeV(vk::SamplerAddressMode::eRepeat)
+      .setAddressModeW(vk::SamplerAddressMode::eRepeat)
+      .setAnisotropyEnable(VK_FALSE)
+      .setMaxAnisotropy(1.0f)
+      .setBorderColor(vk::BorderColor::eIntOpaqueBlack)
+      .setUnnormalizedCoordinates(VK_FALSE)
+      .setCompareEnable(VK_FALSE)
+      .setCompareOp(vk::CompareOp::eAlways)
+      .setMipmapMode(vk::SamplerMipmapMode::eLinear)
+      .setMipLodBias(0.0f)
+      .setMinLod(0.0f)
+      .setMaxLod(0.0f);
+
+  m_sampler = instance.m_device.createSampler(ci);
+}
+
+void Context::createDescriptorManager() {
+  std::vector<vk::DescriptorSetLayoutBinding> bindings{
+      {0, vk::DescriptorType::eCombinedImageSampler, 1,
+       vk::ShaderStageFlagBits::eFragment},
+      {1, vk::DescriptorType::eCombinedImageSampler, 1,
+       vk::ShaderStageFlagBits::eFragment},
+      {2, vk::DescriptorType::eCombinedImageSampler, 1,
+       vk::ShaderStageFlagBits::eFragment},
+  };
+
+  m_descMan.Init(bindings);
 }
 
 void Context::createUiManager() { m_uiMan.Init(); }
@@ -146,11 +187,13 @@ void Context::updateSDBuffers() {
   sd.projection = glm::perspective(glm::radians(45.0f),
                                    (float)m_swapchain.GetExtent().width /
                                        (float)m_swapchain.GetExtent().height,
-                                   0.1f, 32.0f);
-  sd.view =
-      glm::lookAt(glm::vec3(0.0f, 0.0f, 8.0f), glm::vec3(0.0f, 0.0f, 0.0f),
-                  glm::vec3(0.0f, 1.0f, 0.0f));
-  auto instancePos = glm::vec3(0.0f, 0.0f, 0.0f);
+                                   0.1f, 128.0f);
+
+  float m_time = GetTime() - start;
+  float angle = m_time * glm::radians(45.0f);
+  eye =
+      glm::vec3(glm::sin(angle) * m_radius, eye.y, glm::cos(angle) * m_radius);
+  sd.view = glm::lookAt(eye, center, up);
   sd.model = glm::mat4(1.0f);
 
   for (auto i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
@@ -220,74 +263,6 @@ void Context::loadModel() {
 
   vBuffer.vertexOffset = 0;
   vBuffer.indexOffset = vBufSize;
-}
-
-void Context::createDepthBuffer() {
-  std::vector<vk::Format> depthFormatList{vk::Format::eD32SfloatS8Uint,
-                                          vk::Format::eD24UnormS8Uint};
-  vk::Format depthFormat = vk::Format::eUndefined;
-  for (auto format : depthFormatList) {
-    auto props = m_phyDevice.getFormatProperties(format);
-    if (props.optimalTilingFeatures &
-        vk::FormatFeatureFlagBits::eDepthStencilAttachment) {
-      depthFormat = format;
-      break;
-    }
-  }
-  if (depthFormat == vk::Format::eUndefined)
-    throw std::runtime_error("no depth format available");
-
-  m_depth.format = VkFormat(depthFormat);
-
-  auto extent = m_swapchain.GetExtent();
-
-  vk::ImageCreateInfo depthImageCI;
-  depthImageCI.setImageType(vk::ImageType::e2D)
-      .setFormat(depthFormat)
-      .setExtent({extent.width, extent.height, 1})
-      .setMipLevels(1)
-      .setArrayLayers(1)
-      .setSamples(vk::SampleCountFlagBits::e1)
-      .setTiling(vk::ImageTiling::eOptimal)
-      .setUsage(vk::ImageUsageFlagBits::eDepthStencilAttachment)
-      .setInitialLayout(vk::ImageLayout::eUndefined);
-
-  VmaAllocationCreateInfo allocCI{};
-  allocCI.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
-  allocCI.usage = VMA_MEMORY_USAGE_AUTO;
-
-  VkImage rawImage = VK_NULL_HANDLE;
-  vmaCreateImage(m_allocator,
-                 reinterpret_cast<const VkImageCreateInfo *>(&depthImageCI),
-                 &allocCI, &rawImage, &m_depth.allocation, nullptr);
-  m_depth.img = vk::Image(rawImage);
-
-  vk::ImageViewCreateInfo depthViewCI;
-  depthViewCI.setImage(m_depth.img)
-      .setViewType(vk::ImageViewType::e2D)
-      .setFormat(depthFormat)
-      .setSubresourceRange(vk::ImageSubresourceRange{}
-                               .setAspectMask(vk::ImageAspectFlagBits::eDepth |
-                                              vk::ImageAspectFlagBits::eStencil)
-                               .setBaseMipLevel(0)
-                               .setLevelCount(1)
-                               .setBaseArrayLayer(0)
-                               .setLayerCount(1));
-  m_depth.imgView = m_device.createImageView(depthViewCI);
-
-  auto cmd = m_cmdMan.BeginSingleTimeCommands();
-
-  vk::ImageAspectFlags depthAspect =
-      vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil;
-  m_swapchain.transitionImageLayout(
-      cmd, m_depth.img, vk::ImageLayout::eUndefined,
-      vk::ImageLayout::eDepthStencilAttachmentOptimal, depthAspect,
-      vk::AccessFlagBits2::eNone,
-      vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-      vk::PipelineStageFlagBits2::eTopOfPipe,
-      vk::PipelineStageFlagBits2::eEarlyFragmentTests);
-
-  m_cmdMan.EndSingleTimeCommands(cmd);
 }
 
 void Context::initVma() {

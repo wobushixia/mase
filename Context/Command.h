@@ -1,9 +1,9 @@
 #ifndef COMMAND_H
 #define COMMAND_H
 
+#include "vulkan/vulkan.hpp"
 #include <cstdint>
 #include <vector>
-#include "vulkan/vulkan.hpp"
 
 namespace mase {
 
@@ -16,10 +16,11 @@ public:
   std::vector<vk::CommandBuffer> allocCommandBuffers(std::uint32_t count);
   vk::CommandBuffer BeginSingleTimeCommands();
   void EndSingleTimeCommands(vk::CommandBuffer &cmdBuf);
+
 private:
   void createCommandPool();
 };
 
-}
+} // namespace mase
 
 #endif // !COMMAND_H

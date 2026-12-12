@@ -31,7 +31,8 @@ void Swapchain::querySwapchainInfo() {
   m_info.imageCount = imageCount;
 
   int w = 0, h = 0;
-  SDL_GetWindowSize(Context::GetInstance().GetWindow().GetWindow(), &w, &h);
+  SDL_GetWindowSizeInPixels(Context::GetInstance().GetWindow().GetWindow(), &w,
+                            &h);
 
   m_info.imageExtent.width = std::clamp<uint32_t>(
       w, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
@@ -51,6 +52,74 @@ void Swapchain::querySwapchainInfo() {
       break;
     }
   }
+}
+
+void Swapchain::createDepthBuffer() {
+  auto &instance = Context::GetInstance();
+  std::vector<vk::Format> depthFormatList{vk::Format::eD32SfloatS8Uint,
+                                          vk::Format::eD24UnormS8Uint};
+  vk::Format depthFormat = vk::Format::eUndefined;
+  for (auto format : depthFormatList) {
+    auto props = instance.m_phyDevice.getFormatProperties(format);
+    if (props.optimalTilingFeatures &
+        vk::FormatFeatureFlagBits::eDepthStencilAttachment) {
+      depthFormat = format;
+      break;
+    }
+  }
+  if (depthFormat == vk::Format::eUndefined)
+    throw std::runtime_error("no depth format available");
+
+  m_depth.format = VkFormat(depthFormat);
+
+  auto extent = GetExtent();
+
+  vk::ImageCreateInfo depthImageCI;
+  depthImageCI.setImageType(vk::ImageType::e2D)
+      .setFormat(depthFormat)
+      .setExtent({extent.width, extent.height, 1})
+      .setMipLevels(1)
+      .setArrayLayers(1)
+      .setSamples(vk::SampleCountFlagBits::e1)
+      .setTiling(vk::ImageTiling::eOptimal)
+      .setUsage(vk::ImageUsageFlagBits::eDepthStencilAttachment)
+      .setInitialLayout(vk::ImageLayout::eUndefined);
+
+  VmaAllocationCreateInfo allocCI{};
+  allocCI.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+  allocCI.usage = VMA_MEMORY_USAGE_AUTO;
+
+  VkImage rawImage = VK_NULL_HANDLE;
+  vmaCreateImage(instance.m_allocator,
+                 reinterpret_cast<const VkImageCreateInfo *>(&depthImageCI),
+                 &allocCI, &rawImage, &m_depth.allocation, nullptr);
+  m_depth.img = vk::Image(rawImage);
+
+  vk::ImageViewCreateInfo depthViewCI;
+  depthViewCI.setImage(m_depth.img)
+      .setViewType(vk::ImageViewType::e2D)
+      .setFormat(depthFormat)
+      .setSubresourceRange(vk::ImageSubresourceRange{}
+                               .setAspectMask(vk::ImageAspectFlagBits::eDepth |
+                                              vk::ImageAspectFlagBits::eStencil)
+                               .setBaseMipLevel(0)
+                               .setLevelCount(1)
+                               .setBaseArrayLayer(0)
+                               .setLayerCount(1));
+  m_depth.imgView = instance.m_device.createImageView(depthViewCI);
+
+  auto cmd = instance.m_cmdMan.BeginSingleTimeCommands();
+
+  vk::ImageAspectFlags depthAspect =
+      vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil;
+  transitionImageLayout(cmd, m_depth.img, vk::ImageLayout::eUndefined,
+                        vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                        depthAspect, vk::AccessFlagBits2::eNone,
+                        vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                        vk::PipelineStageFlagBits2::eTopOfPipe,
+                        vk::PipelineStageFlagBits2::eEarlyFragmentTests);
+
+  instance.m_cmdMan.EndSingleTimeCommands(cmd);
 }
 
 void Swapchain::createSwapchain() {
@@ -127,9 +196,30 @@ void Swapchain::Init() {
   querySwapchainInfo();
   createSwapchain();
   createImageViews();
+  createDepthBuffer();
+}
+
+void Swapchain::recreate() {
+  Context::GetInstance().m_device.waitIdle();
+  {
+    Destroy();
+    Init();
+  }
 }
 
 void Swapchain::Destroy() {
+  auto &instance = Context::GetInstance();
+  if (m_depth.imgView) {
+    instance.m_device.destroyImageView(m_depth.imgView);
+    m_depth.imgView = VK_NULL_HANDLE;
+  }
+
+  if (m_depth.img != VK_NULL_HANDLE) {
+    vmaDestroyImage(instance.m_allocator, m_depth.img, m_depth.allocation);
+    m_depth.img = VK_NULL_HANDLE;
+    m_depth.allocation = VK_NULL_HANDLE;
+  }
+
   for (auto &imageView : m_imageViews)
     Context::GetInstance().m_device.destroyImageView(imageView);
 

@@ -1,7 +1,9 @@
 #ifndef CONTEXT_H
 #define CONTEXT_H
 
+#include "Base/Time.h"
 #include "Context/Command.h"
+#include "Context/Descriptor.h"
 #include "Context/Pipeline.h"
 #include "Context/Shader.h"
 #include "Context/Swapchain.h"
@@ -11,6 +13,7 @@
 #include "vulkan/vulkan.hpp"
 #include <SDL3/SDL_video.h>
 #include <cstdint>
+#include <glm/ext/vector_float3.hpp>
 #include <vector>
 #include <vk_mem_alloc.h>
 #include <vulkan/vulkan.hpp>
@@ -29,13 +32,6 @@ struct Vertex {
   glm::vec3 pos;
   glm::vec3 normal;
   glm::vec2 uv;
-};
-
-struct Image {
-  VkFormat format;
-  VkImage img;
-  VkImageView imgView;
-  VmaAllocation allocation;
 };
 
 struct ShaderData {
@@ -87,11 +83,16 @@ public:
   CommandManager m_cmdMan;
   Renderer m_renderer;
   VmaAllocator m_allocator;
-  Image m_depth;
   GpuVertex vBuffer;
   VkDeviceSize m_indexCount;
   std::vector<ShaderDataBuffer> m_SDBufs;
   UiManager m_uiMan;
+  DescriptorManager m_descMan;
+  glm::vec3 eye, center;
+  glm::vec3 up = {0.0f, 1.0f, 0.0f};
+  float m_radius = 2;
+  double start;
+  vk::Sampler m_sampler;
 
 private:
   void createWindow();
@@ -107,11 +108,12 @@ private:
   void createCommandManager();
   void createRenderer();
   void initVma();
-  void createDepthBuffer();
   void loadModel();
   void createSDBuffers();
   void updateSDBuffers();
   void createUiManager();
+  void createDescriptorManager();
+  void createSampler();
 
   void RenderUi();
 };

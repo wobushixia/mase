@@ -4,9 +4,17 @@
 #include "vulkan/vulkan.hpp"
 #include <cstdint>
 #include <vector>
+#include <vk_mem_alloc.h>
 #include <vulkan/vulkan.hpp>
 
 namespace mase {
+
+struct Image {
+  VkFormat format;
+  VkImage img;
+  VkImageView imgView;
+  VmaAllocation allocation;
+};
 
 class Swapchain final {
 public:
@@ -31,14 +39,17 @@ public:
                              vk::AccessFlags2 dst_access_mask,
                              vk::PipelineStageFlags2 src_stage_mask,
                              vk::PipelineStageFlags2 dst_stage_mask);
+  void recreate();
 
   std::vector<vk::Image> m_images;
   std::vector<vk::ImageView> m_imageViews;
+  Image m_depth;
 
 private:
   void querySwapchainInfo();
   void createSwapchain();
   void createImageViews();
+  void createDepthBuffer();
 };
 
 } // namespace mase

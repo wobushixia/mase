@@ -80,7 +80,7 @@ void Pipeline::Init() {
   ci.setPVertexInputState(&vertexInput);
 
   vk::PipelineRasterizationStateCreateInfo rasterizationCI{};
-  rasterizationCI.setCullMode(vk::CullModeFlagBits::eNone)
+  rasterizationCI.setCullMode(vk::CullModeFlagBits::eBack)
       .setRasterizerDiscardEnable(false)
       .setFrontFace(vk::FrontFace::eCounterClockwise)
       .setPolygonMode(vk::PolygonMode::eFill)
@@ -129,7 +129,7 @@ void Pipeline::Init() {
       .setPColorAttachmentFormats(
           &Context::GetInstance().m_swapchain.m_info.format.format)
       .setDepthAttachmentFormat(
-          vk::Format(Context::GetInstance().m_depth.format));
+          vk::Format(Context::GetInstance().m_swapchain.m_depth.format));
 
   auto res =
       Context::GetInstance().m_device.createGraphicsPipeline(nullptr, ci);

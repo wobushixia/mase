@@ -51,6 +51,6 @@ float4 main(VSOutput input) {
   float3 diffuse = max(dot(N, L), 0.0025);
   float3 specular = pow(max(dot(R, V), 0.0), 16.0) * 0.75;
   // Sample from texture
-  float3 color = float3(0.223, 0.772, 0.733) * input.Factor;
+  float3 color = float3(1.0f, 1.0f, 1.0f) * input.Factor;
   return float4(diffuse * color.rgb + specular, 1.0);
 }

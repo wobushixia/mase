@@ -38,11 +38,17 @@ void Renderer::Render() {
       device.waitForFences(m_drawFences[m_frameInd], VK_TRUE, UINT64_MAX);
   if (fenceRes != vk::Result::eSuccess)
     throw std::runtime_error("wait for fence FAILED");
-  device.resetFences(m_drawFences[m_frameInd]);
 
   auto [res, imageInd] =
       device.acquireNextImageKHR(instance.m_swapchain.m_swapchain, UINT64_MAX,
                                  m_presentCompleteSems[m_frameInd], nullptr);
+
+  if (res == vk::Result::eErrorOutOfDateKHR) {
+    instance.m_swapchain.recreate();
+    return;
+  }
+
+  device.resetFences(m_drawFences[m_frameInd]);
 
   recordCommandBuffer(imageInd);
 
@@ -69,6 +75,12 @@ void Renderer::Render() {
   switch (res) {
   case vk::Result::eSuccess:
     break;
+  case vk::Result::eSuboptimalKHR:
+    instance.m_swapchain.recreate();
+    break;
+  case vk::Result::eErrorOutOfDateKHR:
+    instance.m_swapchain.recreate();
+    break;
   default:
     break; // an unexpected result is returned!
   }
@@ -92,7 +104,7 @@ void Renderer::recordCommandBuffer(uint32_t imageInd) {
       vk::PipelineStageFlagBits2::eColorAttachmentOutput);
 
   instance.m_swapchain.transitionImageLayout(
-      m_cmdBuf, instance.m_depth.img, vk::ImageLayout::eUndefined,
+      m_cmdBuf, instance.m_swapchain.m_depth.img, vk::ImageLayout::eUndefined,
       vk::ImageLayout::eDepthStencilAttachmentOptimal,
       vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil,
       vk::AccessFlagBits2::eNone,
@@ -112,7 +124,8 @@ void Renderer::recordCommandBuffer(uint32_t imageInd) {
 
   vk::RenderingInfo renderingInfo;
   vk::RenderingAttachmentInfo depthAttachment;
-  depthAttachment.setImageView(Context::GetInstance().m_depth.imgView)
+  depthAttachment
+      .setImageView(Context::GetInstance().m_swapchain.m_depth.imgView)
       .setImageLayout(vk::ImageLayout::eDepthStencilAttachmentOptimal)
       .setLoadOp(vk::AttachmentLoadOp::eClear)
       .setStoreOp(vk::AttachmentStoreOp::eDontCare)

@@ -19,6 +19,8 @@ public:
   void DrawLine(glm::vec3 p1, glm::vec3 p2);
 
 private:
+  void BeginFrame();
+  void EndFrame();
   void recordCommandBuffer(uint32_t imageInd);
   std::vector<vk::CommandBuffer> m_cmdBufs;
 

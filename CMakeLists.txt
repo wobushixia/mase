@@ -27,7 +27,7 @@ add_custom_command(
 
 add_custom_target(shaders ALL DEPENDS ${SHADER_SPV})
 
-file(GLOB IMGUI_SRC
+file(GLOB THIRDPARTY_SOURCES
     ${CMAKE_SOURCE_DIR}/thirdparty/imgui/*.cpp
     ${CMAKE_SOURCE_DIR}/thirdparty/imgui/backends/imgui_impl_vulkan.cpp
     ${CMAKE_SOURCE_DIR}/thirdparty/imgui/backends/imgui_impl_sdl3.cpp
@@ -42,12 +42,15 @@ file(GLOB_RECURSE MASE_CORE_SOURCES CONFIGURE_DEPENDS
   UI/*.cpp
 )
 
-add_library(mase_core STATIC ${MASE_CORE_SOURCES} ${IMGUI_SRC})
+add_library(mase_core STATIC ${MASE_CORE_SOURCES} ${THIRDPARTY_SOURCES})
 
 target_include_directories(mase_core PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/thirdparty/imgui
   ${CMAKE_SOURCE_DIR}/thirdparty/imgui/backends
+  ${CMAKE_SOURCE_DIR}/thirdparty/stb
+  ${CMAKE_SOURCE_DIR}/thirdparty/
+
 )
 
 target_link_libraries(mase_core PUBLIC glm::glm SDL3::SDL3 Vulkan::Vulkan GPUOpen::VulkanMemoryAllocator)
@@ -56,3 +59,9 @@ add_executable(mase main.cpp)
 target_link_libraries(mase PRIVATE mase_core)
 target_compile_definitions(mase PRIVATE SDL_MAIN_HANDLED)
 add_dependencies(mase shaders)
+
+target_compile_options(${PROJECT_NAME} PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+)
