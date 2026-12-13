@@ -40,6 +40,7 @@ file(GLOB_RECURSE MASE_CORE_SOURCES CONFIGURE_DEPENDS
   Window/*.cpp
   Mase/*.cpp
   UI/*.cpp
+  Model/*.cpp
 )
 
 add_library(mase_core STATIC ${MASE_CORE_SOURCES} ${THIRDPARTY_SOURCES})

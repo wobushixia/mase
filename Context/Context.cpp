@@ -1,12 +1,11 @@
 #include "Base/Time.h"
+#include "Model/PMXFile.h"
 #include "imgui.h"
-#include <array>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
 #include <iostream>
-#include <ostream>
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #define VMA_IMPLEMENTATION
 #define TINYOBJLOADER_IMPLEMENTATION
@@ -114,6 +113,22 @@ void Context::Init() {
   updateSDBuffers();
   createUiManager();
   createSampler();
+  ReadPMXFile(
+      pmx,
+      "../Assets/models/どっと式初音ミクV3ver.2.00/どっと式初音ミク_V3.pmx");
+  std::cout << "magic: [" << pmx.m_header.m_magic.ToString() << "]\n";
+  std::cout << "version: " << pmx.m_header.m_version << "\n";
+  std::cout << "globalsCount: " << (int)pmx.m_header.m_globalsCount << "\n";
+  std::cout << "encoding: " << (int)pmx.m_header.m_encoding << "\n";
+  std::cout << "additionalUVCount: " << (int)pmx.m_header.m_additionalUVCount
+            << "\n";
+  std::cout << "vertexIndexSize: " << (int)pmx.m_header.m_vertexIndexSize
+            << "\n";
+  std::cout << "boneIndexSize: " << (int)pmx.m_header.m_boneIndexSize << "\n";
+  std::cout << "vertices: " << pmx.m_vertices.size() << "\n";
+  std::cout << "faces: " << pmx.m_faces.size() << "\n";
+  std::cout << "bones: " << pmx.m_bones.size() << "\n";
+  std::cout << "model name: [" << pmx.m_modelInfo.m_modelNameLocal << "]\n";
 }
 
 void Context::createSampler() {

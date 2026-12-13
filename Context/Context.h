@@ -7,6 +7,7 @@
 #include "Context/Pipeline.h"
 #include "Context/Shader.h"
 #include "Context/Swapchain.h"
+#include "Model/PMXFile.h"
 #include "Renderer/Renderer.h"
 #include "UI/Ui.h"
 #include "Window/Window.h"
@@ -93,6 +94,7 @@ public:
   float m_radius = 2;
   double start;
   vk::Sampler m_sampler;
+  PMXFile pmx;
 
 private:
   void createWindow();
