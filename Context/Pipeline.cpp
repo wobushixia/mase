@@ -80,7 +80,7 @@ void Pipeline::Init() {
   ci.setPVertexInputState(&vertexInput);
 
   vk::PipelineRasterizationStateCreateInfo rasterizationCI{};
-  rasterizationCI.setCullMode(vk::CullModeFlagBits::eBack)
+  rasterizationCI.setCullMode(vk::CullModeFlagBits::eNone)
       .setRasterizerDiscardEnable(false)
       .setFrontFace(vk::FrontFace::eCounterClockwise)
       .setPolygonMode(vk::PolygonMode::eFill)

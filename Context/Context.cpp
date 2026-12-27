@@ -1,26 +1,25 @@
-#include "Base/Time.h"
-#include "Model/PMXFile.h"
-#include "imgui.h"
-#include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/quaternion.hpp>
-#include <glm/trigonometric.hpp>
-#include <iostream>
+#define VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #define VMA_IMPLEMENTATION
 #define TINYOBJLOADER_IMPLEMENTATION
-#include "Base/File.h"
 #include "Context/Context.h"
+#include "Base/File.h"
+#include "Base/Time.h"
 #include "Context/Shader.h"
 #include "Context/Swapchain.h"
 #include "Context/tiny_obj_loader.h"
 #include "Window/Window.h"
+#include "imgui.h"
 #include "vulkan/vulkan.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_vulkan.h>
 #include <cstring>
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/trigonometric.hpp>
 #include <stdexcept>
 #include <vector>
 #include <vk_mem_alloc.h>
@@ -35,11 +34,6 @@ void Context::Shutdown() {
 
   if (m_sampler)
     m_device.destroySampler(m_sampler);
-
-  if (vBuffer.buffer != VK_NULL_HANDLE) {
-    vmaDestroyBuffer(m_allocator, vBuffer.buffer, vBuffer.allocation);
-    vBuffer.buffer = VK_NULL_HANDLE;
-  }
 
   for (auto &sd : m_SDBufs) {
     if (sd.buf != VK_NULL_HANDLE) {
@@ -77,7 +71,6 @@ void Context::Update() {
 
   updateSDBuffers();
   RenderUi();
-  m_renderer.Render();
 }
 
 void Context::RenderUi() {
@@ -107,28 +100,11 @@ void Context::Init() {
   createShaders();
   createPipeline();
   createRenderer();
-  loadModel();
   createSDBuffers();
   start = GetTime();
   updateSDBuffers();
   createUiManager();
   createSampler();
-  ReadPMXFile(
-      pmx,
-      "../Assets/models/どっと式初音ミクV3ver.2.00/どっと式初音ミク_V3.pmx");
-  std::cout << "magic: [" << pmx.m_header.m_magic.ToString() << "]\n";
-  std::cout << "version: " << pmx.m_header.m_version << "\n";
-  std::cout << "globalsCount: " << (int)pmx.m_header.m_globalsCount << "\n";
-  std::cout << "encoding: " << (int)pmx.m_header.m_encoding << "\n";
-  std::cout << "additionalUVCount: " << (int)pmx.m_header.m_additionalUVCount
-            << "\n";
-  std::cout << "vertexIndexSize: " << (int)pmx.m_header.m_vertexIndexSize
-            << "\n";
-  std::cout << "boneIndexSize: " << (int)pmx.m_header.m_boneIndexSize << "\n";
-  std::cout << "vertices: " << pmx.m_vertices.size() << "\n";
-  std::cout << "faces: " << pmx.m_faces.size() << "\n";
-  std::cout << "bones: " << pmx.m_bones.size() << "\n";
-  std::cout << "model name: [" << pmx.m_modelInfo.m_modelNameLocal << "]\n";
 }
 
 void Context::createSampler() {
@@ -203,6 +179,7 @@ void Context::updateSDBuffers() {
                                    (float)m_swapchain.GetExtent().width /
                                        (float)m_swapchain.GetExtent().height,
                                    0.1f, 128.0f);
+  sd.projection[1][1] *= -1.0f;
 
   float m_time = GetTime() - start;
   float angle = m_time * glm::radians(45.0f);
@@ -215,69 +192,6 @@ void Context::updateSDBuffers() {
     memcpy(m_SDBufs[i].allocInfo.pMappedData, &sd, sizeof(ShaderData));
     vmaFlushAllocation(m_allocator, m_SDBufs[i].alloc, 0, sizeof(ShaderData));
   }
-}
-
-void Context::loadModel() {
-  tinyobj::attrib_t attrib;
-  std::vector<tinyobj::shape_t> shapes;
-  std::vector<tinyobj::material_t> materials;
-  std::string warn, err;
-  if (!tinyobj::LoadObj(&attrib, &shapes, &materials, &warn, &err,
-                        "../Assets/models/miku.obj")) {
-    throw std::runtime_error("load obj failed: " + warn + err);
-  }
-
-  std::vector<Vertex> vertices;
-  std::vector<uint32_t> indices;
-
-  for (auto &shape : shapes) {
-    for (auto &index : shape.mesh.indices) {
-      Vertex v{};
-      v.pos = {attrib.vertices[index.vertex_index * 3],
-               -attrib.vertices[index.vertex_index * 3 + 1],
-               attrib.vertices[index.vertex_index * 3 + 2]};
-      if (index.normal_index >= 0) {
-        v.normal = {attrib.normals[index.normal_index * 3],
-                    -attrib.normals[index.normal_index * 3 + 1],
-                    attrib.normals[index.normal_index * 3 + 2]};
-      }
-      if (index.texcoord_index >= 0) {
-        v.uv = {attrib.texcoords[index.texcoord_index * 2],
-                1.0f - attrib.texcoords[index.texcoord_index * 2 + 1]};
-      }
-      indices.push_back(static_cast<uint32_t>(vertices.size()));
-      vertices.push_back(v);
-    }
-  }
-
-  m_indexCount = static_cast<uint32_t>(indices.size());
-
-  VkDeviceSize vBufSize = sizeof(Vertex) * vertices.size();
-  VkDeviceSize iBufSize = sizeof(uint32_t) * indices.size();
-
-  VkBufferCreateInfo bufferCI{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-                              .size = vBufSize + iBufSize,
-                              .usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
-                                       VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
-                                       VK_BUFFER_USAGE_TRANSFER_DST_BIT};
-
-  VmaAllocationCreateInfo vBufferAllocCI{
-      .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-               VMA_ALLOCATION_CREATE_MAPPED_BIT,
-      .usage = VMA_MEMORY_USAGE_AUTO};
-
-  VmaAllocationInfo vBufferAllocInfo{};
-  vmaCreateBuffer(m_allocator, &bufferCI, &vBufferAllocCI, &vBuffer.buffer,
-                  &vBuffer.allocation, &vBufferAllocInfo);
-
-  memcpy(vBufferAllocInfo.pMappedData, vertices.data(), vBufSize);
-  memcpy(reinterpret_cast<char *>(vBufferAllocInfo.pMappedData) + vBufSize,
-         indices.data(), iBufSize);
-
-  vmaFlushAllocation(m_allocator, vBuffer.allocation, 0, VK_WHOLE_SIZE);
-
-  vBuffer.vertexOffset = 0;
-  vBuffer.indexOffset = vBufSize;
 }
 
 void Context::initVma() {
@@ -399,20 +313,19 @@ void Context::createDevice() {
   std::vector<const char *> deviceExtensions = {
       VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 
-  vk::PhysicalDeviceVulkan12Features features12;
-  features12.setBufferDeviceAddress(true);
-
-  vk::PhysicalDeviceDynamicRenderingFeatures dynFeatures;
-  dynFeatures.setDynamicRendering(true);
-  features12.pNext = &dynFeatures;
-
-  vk::PhysicalDeviceSynchronization2Features sync2Features;
-  sync2Features.setSynchronization2(true);
-  dynFeatures.pNext = &sync2Features;
+  vk::StructureChain<vk::PhysicalDeviceFeatures2,
+                     vk::PhysicalDeviceVulkan12Features,
+                     vk::PhysicalDeviceVulkan13Features>
+      featureChain = {
+          {},                            // PhysicalDeviceFeatures2
+          {.bufferDeviceAddress = true}, // Vulkan12Features
+          {.synchronization2 = true,
+           .dynamicRendering = true} // Vulkan13Features
+  };
 
   deviceCI.setQueueCreateInfos(queueCIs)
       .setPEnabledExtensionNames(deviceExtensions)
-      .setPNext(&features12);
+      .setPNext(&featureChain.get<vk::PhysicalDeviceFeatures2>());
 
   m_device = m_phyDevice.createDevice(deviceCI);
 }

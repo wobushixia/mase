@@ -1,13 +1,11 @@
 #ifndef CONTEXT_H
 #define CONTEXT_H
 
-#include "Base/Time.h"
 #include "Context/Command.h"
 #include "Context/Descriptor.h"
 #include "Context/Pipeline.h"
 #include "Context/Shader.h"
 #include "Context/Swapchain.h"
-#include "Model/PMXFile.h"
 #include "Renderer/Renderer.h"
 #include "UI/Ui.h"
 #include "Window/Window.h"
@@ -21,19 +19,6 @@
 #include <vulkan/vulkan_core.h>
 
 namespace mase {
-
-struct GpuVertex {
-  VkBuffer buffer;
-  VmaAllocation allocation;
-  VkDeviceSize vertexOffset;
-  VkDeviceSize indexOffset;
-};
-
-struct Vertex {
-  glm::vec3 pos;
-  glm::vec3 normal;
-  glm::vec2 uv;
-};
 
 struct ShaderData {
   glm::mat4 projection;
@@ -84,17 +69,15 @@ public:
   CommandManager m_cmdMan;
   Renderer m_renderer;
   VmaAllocator m_allocator;
-  GpuVertex vBuffer;
-  VkDeviceSize m_indexCount;
   std::vector<ShaderDataBuffer> m_SDBufs;
   UiManager m_uiMan;
   DescriptorManager m_descMan;
-  glm::vec3 eye, center;
+  glm::vec3 eye{0.0f, 10.0f, 35.0f};
+  glm::vec3 center{0.0f, 9.0f, 0.0f};
+  float m_radius = 35.0f;
   glm::vec3 up = {0.0f, 1.0f, 0.0f};
-  float m_radius = 2;
   double start;
   vk::Sampler m_sampler;
-  PMXFile pmx;
 
 private:
   void createWindow();
@@ -110,7 +93,6 @@ private:
   void createCommandManager();
   void createRenderer();
   void initVma();
-  void loadModel();
   void createSDBuffers();
   void updateSDBuffers();
   void createUiManager();
