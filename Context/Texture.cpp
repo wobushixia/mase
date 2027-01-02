@@ -1,26 +1,30 @@
+#define STB_IMAGE_IMPLEMENTATION
 #include <cstdint>
 #include <string_view>
 #define VMA_CAST(x) reinterpret_cast<decltype(x)::NativeType *>(&x)
 
 #include "Context/Context.h"
+#include "Context/Logger.h"
 #include "Context/Texture.h"
 #include "stb_image.h"
 #include <cstring>
 #include <stdexcept>
-#include <string>
 #include <utility>
 
 namespace mase {
 
 Texture Texture::Load(std::string_view img_path) {
   int w_ = 0, h_ = 0, channel = 0;
+
   stbi_uc *pixels =
       stbi_load(img_path.data(), &w_, &h_, &channel, STBI_rgb_alpha);
-  if (!pixels)
-    throw std::runtime_error("Failed to load Texture: " +
-                             std::string(img_path));
 
   Texture tex;
+  if (!pixels) {
+    MASE_WARN("材质加载失败，已自动跳过, {}", img_path);
+    return tex;
+  }
+
   tex.w = static_cast<uint32_t>(w_);
   tex.h = static_cast<uint32_t>(h_);
   tex.Init(pixels, w_, h_);
@@ -105,7 +109,7 @@ Texture &Texture::operator=(Texture &&other) noexcept {
   return *this;
 }
 
-void Texture::createStagingBuffer(vk::Buffer stagingBuffer,
+void Texture::createStagingBuffer(vk::Buffer &stagingBuffer,
                                   VmaAllocation &stagingAllocation,
                                   VmaAllocationInfo &stagingInfo) {
   auto &instance = Context::GetInstance();
@@ -117,12 +121,14 @@ void Texture::createStagingBuffer(vk::Buffer stagingBuffer,
   stagingAllocCI.usage = VMA_MEMORY_USAGE_CPU_TO_GPU;
   stagingAllocCI.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT;
 
+  VkBuffer _buf = stagingBuffer;
   VmaAllocationInfo info{};
   if (vmaCreateBuffer(instance.m_allocator, VMA_CAST(stagingCI),
-                      &stagingAllocCI, VMA_CAST(stagingBuffer),
-                      &stagingAllocation, &info) != VK_SUCCESS) {
+                      &stagingAllocCI, &_buf, &stagingAllocation,
+                      &info) != VK_SUCCESS) {
     throw std::runtime_error("Failed to create staging buffer");
   }
+  stagingBuffer = _buf;
   stagingInfo = info;
 }
 
@@ -182,7 +188,7 @@ void Texture::transitionImageLayout(vk::CommandBuffer cmd,
   cmd.pipelineBarrier2(dep);
 }
 
-void Texture::copyBufferToImage(vk::Buffer stagingBuffer) {
+void Texture::copyBufferToImage(vk::Buffer &stagingBuffer) {
   auto &instance = Context::GetInstance();
 
   auto cmd = instance.m_cmdMan.BeginSingleTimeCommands();

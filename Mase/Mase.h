@@ -13,7 +13,7 @@ public:
   void run();
 
 private:
-  mase::Mesh model;
+  mase::Model model;
 
   void Init();
   void Render();

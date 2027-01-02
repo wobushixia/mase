@@ -40,6 +40,22 @@ vk::CommandBuffer CommandManager::BeginSingleTimeCommands() {
   return cmd;
 }
 
-void CommandManager::EndSingleTimeCommands(vk::CommandBuffer &cmdBuf) {}
+void CommandManager::EndSingleTimeCommands(vk::CommandBuffer &cmdBuf) {
+  auto &ctx = Context::GetInstance();
+
+  cmdBuf.end();
+
+  vk::SubmitInfo si;
+  si.setCommandBufferCount(1).setPCommandBuffers(&cmdBuf);
+
+  vk::FenceCreateInfo fence_ci;
+  vk::Fence fence = ctx.m_device.createFence(fence_ci);
+
+  ctx.m_queue.submit(si, fence);
+  ctx.m_device.waitForFences(fence, VK_TRUE, UINT64_MAX);
+  ctx.m_device.destroyFence(fence);
+
+  ctx.m_device.freeCommandBuffers(m_cmdPool, cmdBuf);
+}
 
 } // namespace mase

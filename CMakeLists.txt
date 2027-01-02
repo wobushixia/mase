@@ -54,7 +54,7 @@ target_include_directories(mase_core PUBLIC
 
 )
 
-target_link_libraries(mase_core PUBLIC glm::glm SDL3::SDL3 Vulkan::Vulkan GPUOpen::VulkanMemoryAllocator)
+target_link_libraries(mase_core PUBLIC glm::glm SDL3::SDL3 Vulkan::Vulkan GPUOpen::VulkanMemoryAllocator fmt)
 
 add_executable(mase main.cpp)
 target_link_libraries(mase PRIVATE mase_core)

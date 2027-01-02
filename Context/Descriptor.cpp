@@ -1,5 +1,6 @@
 #include "Context/Descriptor.h"
 #include "Context/Context.h"
+#include "Context/Logger.h"
 #include "vulkan/vulkan.hpp"
 #include <algorithm>
 
@@ -18,16 +19,21 @@ void DescriptorManager::Destroy() {
   for (auto &pi : m_poolInfos) {
     device.destroyDescriptorPool(pi.pool);
   }
+
+  device.destroyDescriptorSetLayout(m_layout);
 }
 
 void DescriptorManager::CreatePool(uint32_t maxNum) {
   auto &instance = Context::GetInstance();
+
   vk::DescriptorPoolSize size;
   size.setDescriptorCount(maxNum).setType(
       vk::DescriptorType::eCombinedImageSampler);
 
   vk::DescriptorPoolCreateInfo ci;
-  ci.setPoolSizeCount(maxNum).setPoolSizes(size);
+  ci.setPoolSizeCount(1).setPoolSizes(size).setMaxSets(maxNum).setFlags(
+      vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet);
+  ;
 
   auto pool = instance.m_device.createDescriptorPool(ci);
   m_poolInfos.push_back({pool, maxNum});
@@ -56,6 +62,7 @@ void DescriptorManager::FreeSet(SetInfo &setInfo) {
   auto device = Context::GetInstance().m_device;
   device.freeDescriptorSets(setInfo.pi->pool, setInfo.set);
   setInfo.pi->remainNum++;
+  setInfo.set = nullptr;
 }
 
 } // namespace mase

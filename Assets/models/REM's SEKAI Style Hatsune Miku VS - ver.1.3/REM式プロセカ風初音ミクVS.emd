@@ -1,0 +1,35 @@
+[Info]
+Version = 3
+
+[Effect]
+Obj = none
+Obj[0] = fx\skin.fx
+Obj[1] = fx\skin.fx
+Obj[2] = fx\skin.fx
+Obj[3] = fx\skin.fx
+Obj[9] = fx\skin.fx
+Obj[10] = fx\skin.fx
+Obj[11] = fx\skin.fx
+Obj[12] = fx\skin.fx
+Obj[13] = fx\skin.fx
+Obj[14] = fx\skin.fx
+Obj[15] = fx\skin.fx
+Obj[55] = fx\skin.fx
+Obj[56] = fx\skin.fx
+Obj[57] = fx\skin.fx
+Obj[60] = fx\acc.fx
+Obj[61] = fx\acc.fx
+Obj[62] = fx\acc.fx
+Obj[63] = fx\acc.fx
+Obj[65] = fx\acc.fx
+Obj[66] = fx\acc.fx
+Obj[68] = fx\fuku.fx
+Obj[69] = fx\fuku.fx
+Obj[71] = fx\fuku.fx
+Obj[72] = fx\fuku.fx
+Obj[73] = fx\fuku.fx
+Obj[74] = fx\fuku.fx
+Obj[76] = fx\acc.fx
+Obj[77] = fx\acc.fx
+Obj[80] = fx\hair.fx
+

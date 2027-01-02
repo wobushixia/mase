@@ -20,20 +20,6 @@
 
 namespace mase {
 
-struct ShaderData {
-  glm::mat4 projection;
-  glm::mat4 view;
-  glm::mat4 model;
-  glm::vec4 lightPos{0.0f, -10.0f, 10.0f, 0.0f};
-};
-
-struct ShaderDataBuffer {
-  VmaAllocation alloc{VK_NULL_HANDLE};
-  VmaAllocationInfo allocInfo{};
-  VkBuffer buf{VK_NULL_HANDLE};
-  VkDeviceAddress deviceAddr{};
-};
-
 class Context {
 public:
   Context();
@@ -56,8 +42,6 @@ public:
   SDL_Event m_event;
   bool m_windowShouldClose;
 
-  const int MAX_FRAMES_IN_FLIGHT = 2;
-
   vk::Instance m_instance;
   vk::PhysicalDevice m_phyDevice;
   uint32_t m_qfpIndex = 0;
@@ -69,14 +53,9 @@ public:
   CommandManager m_cmdMan;
   Renderer m_renderer;
   VmaAllocator m_allocator;
-  std::vector<ShaderDataBuffer> m_SDBufs;
   UiManager m_uiMan;
   DescriptorManager m_descMan;
-  glm::vec3 eye{0.0f, 10.0f, 35.0f};
-  glm::vec3 center{0.0f, 9.0f, 0.0f};
-  float m_radius = 35.0f;
-  glm::vec3 up = {0.0f, 1.0f, 0.0f};
-  double start;
+
   vk::Sampler m_sampler;
 
 private:
@@ -93,13 +72,9 @@ private:
   void createCommandManager();
   void createRenderer();
   void initVma();
-  void createSDBuffers();
-  void updateSDBuffers();
   void createUiManager();
   void createDescriptorManager();
   void createSampler();
-
-  void RenderUi();
 };
 
 } // namespace mase

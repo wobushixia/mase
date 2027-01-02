@@ -1,15 +1,11 @@
 #define VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #define VMA_IMPLEMENTATION
-#define TINYOBJLOADER_IMPLEMENTATION
 #include "Context/Context.h"
 #include "Base/File.h"
-#include "Base/Time.h"
 #include "Context/Shader.h"
 #include "Context/Swapchain.h"
-#include "Context/tiny_obj_loader.h"
 #include "Window/Window.h"
-#include "imgui.h"
 #include "vulkan/vulkan.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -28,27 +24,22 @@
 namespace mase {
 
 Context::Context() {}
-
 void Context::Shutdown() {
   m_device.waitIdle();
 
-  if (m_sampler)
-    m_device.destroySampler(m_sampler);
-
-  for (auto &sd : m_SDBufs) {
-    if (sd.buf != VK_NULL_HANDLE) {
-      vmaDestroyBuffer(m_allocator, sd.buf, sd.alloc);
-      sd.buf = VK_NULL_HANDLE;
-    }
-  }
+  m_renderer.Destroy();
+  m_uiMan.Destroy();
 
   m_descMan.Destroy();
-  m_uiMan.Destroy();
-  m_renderer.Destroy();
+
   m_cmdMan.Destroy();
   m_pipeline.Destroy();
   m_shader.Destroy();
   m_swapchain.Destroy();
+
+  if (m_sampler)
+    m_device.destroySampler(m_sampler);
+
   vmaDestroyAllocator(m_allocator);
   m_device.destroy();
   m_instance.destroySurfaceKHR(m_surface);
@@ -68,22 +59,6 @@ void Context::Update() {
       break;
     }
   }
-
-  updateSDBuffers();
-  RenderUi();
-}
-
-void Context::RenderUi() {
-  m_uiMan.Begin();
-  ImGui::Begin("Mase");
-  static float t = 0.0f;
-  ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
-  ImGui::DragFloat3("eye", &eye.x);
-  ImGui::DragFloat3("center", &center.x);
-  ImGui::DragFloat3("up", &up.x);
-  ImGui::DragFloat("radius", &m_radius);
-  ImGui::End();
-  m_uiMan.End();
 }
 
 void Context::Init() {
@@ -98,13 +73,11 @@ void Context::Init() {
   createCommandManager();
   createSwapchain();
   createShaders();
-  createPipeline();
-  createRenderer();
-  createSDBuffers();
-  start = GetTime();
-  updateSDBuffers();
-  createUiManager();
   createSampler();
+  createDescriptorManager();
+  createPipeline();
+  createUiManager();
+  createRenderer();
 }
 
 void Context::createSampler() {
@@ -139,60 +112,11 @@ void Context::createDescriptorManager() {
       {2, vk::DescriptorType::eCombinedImageSampler, 1,
        vk::ShaderStageFlagBits::eFragment},
   };
-
   m_descMan.Init(bindings);
+  m_descMan.CreatePool(1024);
 }
 
 void Context::createUiManager() { m_uiMan.Init(); }
-
-void Context::createSDBuffers() {
-  m_SDBufs.resize(MAX_FRAMES_IN_FLIGHT);
-  for (auto i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
-    VkBufferCreateInfo uBufferCI{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-                                 .size = sizeof(ShaderData),
-                                 .usage =
-                                     VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
-                                     VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT};
-
-    VmaAllocationCreateInfo uBufferAllocCI{
-        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-                 VMA_ALLOCATION_CREATE_MAPPED_BIT,
-        .usage = VMA_MEMORY_USAGE_AUTO};
-
-    vmaCreateBuffer(m_allocator, &uBufferCI, &uBufferAllocCI, &m_SDBufs[i].buf,
-                    &m_SDBufs[i].alloc, &m_SDBufs[i].allocInfo);
-
-    VkBufferDeviceAddressInfo uBufferBdaInfo{
-        .sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
-        .buffer = m_SDBufs[i].buf};
-    m_SDBufs[i].deviceAddr =
-        vkGetBufferDeviceAddress(m_device, &uBufferBdaInfo);
-  }
-}
-
-void Context::updateSDBuffers() {
-  const float aspect = static_cast<float>(m_swapchain.GetExtent().width) /
-                       static_cast<float>(m_swapchain.GetExtent().height);
-
-  ShaderData sd{};
-  sd.projection = glm::perspective(glm::radians(45.0f),
-                                   (float)m_swapchain.GetExtent().width /
-                                       (float)m_swapchain.GetExtent().height,
-                                   0.1f, 128.0f);
-  sd.projection[1][1] *= -1.0f;
-
-  float m_time = GetTime() - start;
-  float angle = m_time * glm::radians(45.0f);
-  eye =
-      glm::vec3(glm::sin(angle) * m_radius, eye.y, glm::cos(angle) * m_radius);
-  sd.view = glm::lookAt(eye, center, up);
-  sd.model = glm::mat4(1.0f);
-
-  for (auto i = 0; i < MAX_FRAMES_IN_FLIGHT; i++) {
-    memcpy(m_SDBufs[i].allocInfo.pMappedData, &sd, sizeof(ShaderData));
-    vmaFlushAllocation(m_allocator, m_SDBufs[i].alloc, 0, sizeof(ShaderData));
-  }
-}
 
 void Context::initVma() {
   VmaVulkanFunctions vkFunctions{.vkGetInstanceProcAddr = vkGetInstanceProcAddr,

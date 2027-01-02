@@ -17,7 +17,9 @@ void Mase::Init() {
   auto &renderer = mase::Context::GetInstance().m_renderer;
 
   model = renderer.LoadMMDModel(
-      "../Assets/models/どっと式初音ミクV3ver.2.00/どっと式初音ミク_V3.pmx");
+      "/home/fxian39/mase/Assets/models/REM's SEKAI Style Hatsune Miku VS - "
+      "ver.1.3/REM式プロセカ風初音ミクVS.pmx",
+      "/home/fxian39/mase/Assets/mmd/");
 }
 
 void Mase::Shutdown() { mase::Context::GetInstance().Shutdown(); }
@@ -28,7 +30,7 @@ void Mase::Render() {
   if (!renderer.begin())
     return;
   {
-    renderer.DrawMesh(model);
+    renderer.DrawMMDModel(model);
   }
   renderer.end();
 }

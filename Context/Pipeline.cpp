@@ -1,6 +1,7 @@
 #include "Context/Pipeline.h"
 #include "Context/Context.h"
 #include "vulkan/vulkan.hpp"
+#include <Context/ShaderData.h>
 #include <array>
 #include <stdexcept>
 #include <vulkan/vulkan_core.h>
@@ -35,7 +36,11 @@ void Pipeline::Init() {
   ci.setStages(stagesCI);
 
   vk::PushConstantRange range{};
-  range.setStageFlags(vk::ShaderStageFlagBits::eVertex).setOffset(0).setSize(8);
+  range
+      .setStageFlags(vk::ShaderStageFlagBits::eVertex |
+                     vk::ShaderStageFlagBits::eFragment)
+      .setOffset(0)
+      .setSize(sizeof(PushConstants));
 
   vk::PipelineViewportStateCreateInfo viewportCI{};
   vk::Viewport viewport(
@@ -79,8 +84,11 @@ void Pipeline::Init() {
       .setPVertexAttributeDescriptions(attrs.data());
   ci.setPVertexInputState(&vertexInput);
 
+  auto layout = Context::GetInstance().m_descMan.GetDescLayout();
+  std::vector<vk::DescriptorSetLayout> setLayouts{layout, layout, layout};
+
   vk::PipelineRasterizationStateCreateInfo rasterizationCI{};
-  rasterizationCI.setCullMode(vk::CullModeFlagBits::eNone)
+  rasterizationCI.setCullMode(vk::CullModeFlagBits::eBack)
       .setRasterizerDiscardEnable(false)
       .setFrontFace(vk::FrontFace::eCounterClockwise)
       .setPolygonMode(vk::PolygonMode::eFill)
@@ -101,16 +109,26 @@ void Pipeline::Init() {
   ci.setPMultisampleState(&msCI);
 
   vk::PipelineColorBlendStateCreateInfo blendCI{};
-  vk::PipelineColorBlendAttachmentState attachs{};
-  attachs.setBlendEnable(false).setColorWriteMask(
-      vk::ColorComponentFlagBits::eA | vk::ColorComponentFlagBits::eR |
-      vk::ColorComponentFlagBits::eG | vk::ColorComponentFlagBits::eB);
-  std::array attachments{attachs};
+  vk::PipelineColorBlendAttachmentState attach{};
+  attach.setBlendEnable(VK_TRUE)
+      .setSrcColorBlendFactor(vk::BlendFactor::eSrcAlpha)
+      .setDstColorBlendFactor(vk::BlendFactor::eOneMinusSrcAlpha)
+      .setColorBlendOp(vk::BlendOp::eAdd)
+      .setSrcAlphaBlendFactor(vk::BlendFactor::eOne)
+      .setDstAlphaBlendFactor(vk::BlendFactor::eZero)
+      .setAlphaBlendOp(vk::BlendOp::eAdd)
+      .setColorWriteMask(
+          vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
+          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA);
+  std::array attachments{attach};
   blendCI.setLogicOpEnable(false).setAttachments(attachments);
   ci.setPColorBlendState(&blendCI);
 
   vk::PipelineLayoutCreateInfo layoutCI{};
-  layoutCI.setPushConstantRangeCount(1).setPPushConstantRanges(&range);
+  layoutCI.setPushConstantRangeCount(1)
+      .setPPushConstantRanges(&range)
+      .setSetLayoutCount(3)
+      .setPSetLayouts(setLayouts.data());
   m_pipelineLayout =
       Context::GetInstance().m_device.createPipelineLayout(layoutCI);
   if (!m_pipelineLayout) {
